@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Установка «Графика дежурств» на сервер одной командой:
 #
-#   curl -fsSL https://raw.githubusercontent.com/tikhonfree/raspisanie/main/install.sh | sudo bash
+#   curl -fsSL https://raw.githubusercontent.com/tikhonfree/raspisanie/HEAD/install.sh | sudo bash
 #
 # Скрипт спросит токен бота и ваш Telegram ID, сам настроит HTTPS, базу данных,
 # резервное копирование и запустит бота. Повторный запуск обновляет приложение.
