@@ -1,6 +1,7 @@
 """Настройки приложения из переменных окружения (файл .env создаёт install.sh)."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,8 +15,8 @@ class Settings(BaseSettings):
     webapp_url: str = ""  # https://домен — адрес мини-приложения
     timezone: str = "Europe/Moscow"
     static_dir: str = "/app/static"
-    pdf_font: str = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    pdf_font_bold: str = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+    pdf_font: str = str(Path(__file__).parent / "fonts" / "DejaVuSans.ttf")
+    pdf_font_bold: str = str(Path(__file__).parent / "fonts" / "DejaVuSans-Bold.ttf")
     run_bot: bool = True
     init_data_max_age: int = 7 * 24 * 3600
     # Только для локальной разработки: запросы с заголовком "Authorization: dev" считаются
