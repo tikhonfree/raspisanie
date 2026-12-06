@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>График дежурств — интерактивный прототип</title>
+<!--
+  Прототип интерфейса (этап 3). Данные учеников вымышленные и живут только в этом файле:
+  реальное приложение (этап 4) берёт всё из API и базы данных.
+  Цвета заданы CSS-переменными с теми же именами, что у Telegram themeParams,
+  поэтому в Mini App они подменяются цветами пользователя автоматически.
+-->
+<style>
+:root{
+  --bg:#F1F2F6; --card:#FFFFFF; --text:#14161A; --hint:#6B7280; --line:#E6E8EE;
+  --accent:#2F7CF6; --accent-soft:#E7F0FF; --on-accent:#fff;
+  --ok:#1E9E62; --ok-soft:#E3F6EC; --bad:#E0464C; --bad-soft:#FDECEC;
+  --warn:#C77700; --warn-soft:#FFF3DC; --make:#7C4DDB; --make-soft:#F0EAFD;
+  --muted-soft:#EEF0F4;
+  --radius:18px; --shadow:0 1px 2px rgba(20,22,26,.05),0 4px 14px rgba(20,22,26,.05);
+}
+[data-theme=dark]{
+  --bg:#0E1014; --card:#1A1D23; --text:#F2F3F5; --hint:#9AA1AD; --line:#2A2E36;
+  --accent:#4C8DF8; --accent-soft:#1D2A42; --ok:#3CC27F; --ok-soft:#173226;
+  --bad:#F06469; --bad-soft:#3A1E21; --warn:#F2A93B; --warn-soft:#3A2D16;
+  --make:#A684F0; --make-soft:#2C2342; --muted-soft:#242830;
+  --shadow:none;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:#D9DCE3;color:var(--text);display:flex;gap:28px;justify-content:center;align-items:flex-start;padding:24px}
+[data-theme=dark] body, body[data-theme=dark]{background:#05060A}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* --- панель управления прототипом (вне «телефона») --- */
+.proto-panel{width:240px;background:#fff;border-radius:16px;padding:16px;color:#14161A;position:sticky;top:24px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.proto-panel h1{font-size:16px;margin-bottom:4px}
+.proto-panel p{font-size:12px;color:#6B7280;margin-bottom:12px}
+.proto-panel button{display:block;width:100%;text-align:left;padding:8px 10px;border-radius:10px;font-size:14px}
+.proto-panel button:hover{background:#F1F2F6}
+.proto-panel hr{border:0;border-top:1px solid #E6E8EE;margin:10px 0}
+
+/* --- телефон --- */
+.phone{width:390px;height:844px;background:var(--bg);border-radius:44px;overflow:hidden;position:relative;
+  box-shadow:0 0 0 10px #15171C,0 30px 60px rgba(0,0,0,.25);display:flex;flex-direction:column}
+@media (max-width:700px){
+  body{padding:0;display:block;background:var(--bg)}
+  .proto-panel{display:none}
+  .phone{width:100%;height:100dvh;border-radius:0;box-shadow:none}
+}
+.tg-bar{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:var(--card);border-bottom:1px solid var(--line);flex:none}
+.tg-bar .title{font-weight:600;font-size:16px}
+.tg-bar .sub{font-size:12px;color:var(--hint)}
+.icon-btn{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--accent)}
+.icon-btn:active{background:var(--accent-soft)}
+.content{flex:1;overflow-y:auto;padding:14px 14px 24px}
+.screen{animation:fade .22s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* --- нижняя навигация --- */
+.tabs{display:flex;background:var(--card);border-top:1px solid var(--line);padding:6px 4px calc(8px + env(safe-area-inset-bottom));flex:none}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--hint);padding:4px 0;border-radius:12px;position:relative}
+.tab.active{color:var(--accent);font-weight:600}
+.tab .dot{position:absolute;top:2px;right:calc(50% - 18px);width:8px;height:8px;border-radius:50%;background:var(--bad)}
+
+/* --- общие элементы --- */
+h2{font-size:22px;font-weight:700;margin:4px 2px 12px}
+h3{font-size:13px;font-weight:600;color:var(--hint);text-transform:uppercase;letter-spacing:.04em;margin:18px 4px 8px}
+.card{background:var(--card);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}
+.between{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.hint{color:var(--hint);font-size:13px}
+.small{font-size:12px}
+.b{font-weight:600}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-reg{background:var(--accent-soft);color:var(--accent)}
+.c-make{background:var(--make-soft);color:var(--make)}
+.c-ok{background:var(--ok-soft);color:var(--ok)}
+.c-bad{background:var(--bad-soft);color:var(--bad)}
+.c-warn{background:var(--warn-soft);color:var(--warn)}
+.c-mute{background:var(--muted-soft);color:var(--hint)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:48px;border-radius:14px;font-weight:600;width:100%}
+.btn-primary{background:var(--accent);color:var(--on-accent)}
+.btn-soft{background:var(--accent-soft);color:var(--accent)}
+.btn-ghost{background:var(--muted-soft)}
+.btn-danger{background:var(--bad-soft);color:var(--bad)}
+.btn:active{transform:scale(.98)}
+.seg{display:flex;background:var(--muted-soft);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;height:34px;border-radius:9px;font-size:14px;font-weight:500;color:var(--hint)}
+.seg button.on{background:var(--card);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.avatar{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.list .item{display:flex;align-items:center;gap:12px;padding:11px 2px;border-bottom:1px solid var(--line)}
+.list .item:last-child{border-bottom:0}
+.num{width:26px;height:26px;border-radius:8px;background:var(--muted-soft);color:var(--hint);display:grid;place-items:center;font-size:12px;font-weight:700;flex:none}
+
+/* главная */
+.hero{background:linear-gradient(135deg,var(--accent),#6A5CF6);color:#fff;border-radius:22px;padding:16px;margin-bottom:10px}
+.hero .when{font-size:13px;opacity:.85}
+.hero .big{font-size:22px;font-weight:700;margin:2px 0 12px}
+.hero .person{display:flex;align-items:center;justify-content:space-between;background:rgba(255,255,255,.16);border-radius:12px;padding:9px 12px;margin-top:6px}
+.hero .tag{font-size:12px;background:rgba(255,255,255,.22);padding:2px 8px;border-radius:999px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.stat{background:var(--card);border-radius:16px;padding:12px;box-shadow:var(--shadow)}
+.stat .v{font-size:22px;font-weight:700}
+.alert{display:flex;gap:12px;align-items:center;background:var(--warn-soft);color:var(--text);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.alert svg{color:var(--warn)}
+.progress{height:8px;border-radius:99px;background:var(--muted-soft);overflow:hidden;margin-top:8px}
+.progress i{display:block;height:100%;background:var(--accent);border-radius:99px}
+
+/* расписание */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:13px}
+.cal .dn{color:var(--hint);font-size:11px;padding:2px 0 6px}
+.cal .d{height:38px;border-radius:11px;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative}
+.cal .d.off{color:var(--hint);opacity:.45}
+.cal .d.today{outline:2px solid var(--accent)}
+.cal .d.duty8{background:var(--accent-soft);color:var(--accent);font-weight:700}
+.cal .d.duty9{background:var(--make-soft);color:var(--make);font-weight:700}
+.cal .d.hol{background:repeating-linear-gradient(45deg,var(--muted-soft),var(--muted-soft) 4px,transparent 4px,transparent 8px)}
+.cal .d small{font-size:9px;line-height:1}
+.duty{display:flex;gap:12px;align-items:flex-start}
+.date-badge{width:52px;flex:none;text-align:center;border-radius:14px;padding:6px 0}
+.date-badge .dd{font-size:20px;font-weight:700;line-height:1.1}
+.date-badge .ww{font-size:11px;font-weight:600;text-transform:uppercase}
+.b8{background:var(--accent-soft);color:var(--accent)}
+.b9{background:var(--make-soft);color:var(--make)}
+.forecast{border:1.5px dashed var(--line);box-shadow:none}
+.names{display:flex;flex-direction:column;gap:5px;margin-top:6px}
+.names .n{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.strike{text-decoration:line-through;color:var(--hint)}
+.holiday{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:16px;background:var(--muted-soft);color:var(--hint);margin-bottom:10px;font-size:14px}
+
+/* отметка */
+.mark{display:flex;flex-direction:column;gap:10px}
+.mark-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.mark-btns button{height:44px;border-radius:12px;font-weight:600;background:var(--muted-soft);color:var(--hint);display:flex;align-items:center;justify-content:center;gap:6px}
+.mark-btns button.ok.on{background:var(--ok);color:#fff}
+.mark-btns button.bad.on{background:var(--bad);color:#fff}
+.sub-box{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--ok-soft)}
+.sub-box .links{display:flex;gap:14px;margin-top:6px}
+.sub-box .links button{color:var(--accent);font-size:13px;font-weight:600}
+
+/* шторка */
+.sheet-wrap{position:absolute;inset:0;background:rgba(10,12,16,.45);display:flex;align-items:flex-end;z-index:20;animation:fadebg .2s}
+@keyframes fadebg{from{background:rgba(10,12,16,0)}}
+.sheet{background:var(--card);width:100%;border-radius:24px 24px 0 0;padding:8px 16px 22px;max-height:88%;overflow-y:auto;animation:up .25s cubic-bezier(.2,.8,.2,1)}
+@keyframes up{from{transform:translateY(100%)}}
+.grab{width:40px;height:5px;border-radius:9px;background:var(--line);margin:4px auto 12px}
+.sheet h4{font-size:18px;margin-bottom:4px}
+.action{display:flex;align-items:center;gap:12px;width:100%;padding:13px 4px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+.action:last-child{border-bottom:0}
+.action svg{color:var(--accent)}
+.action.danger,.action.danger svg{color:var(--bad)}
+textarea.input,input.input{width:100%;border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:12px;outline:none}
+textarea.input:focus,input.input:focus{border-color:var(--accent)}
+
+/* настройки */
+.set{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set-col{padding:12px 0;border-bottom:1px solid var(--line)}
+.set-col:last-child{border-bottom:0}
+.stepper{display:flex;align-items:center;gap:4px;background:var(--muted-soft);border-radius:12px;padding:3px}
+.stepper button{width:34px;height:30px;border-radius:9px;font-size:18px;font-weight:600;color:var(--accent)}
+.stepper span{min-width:22px;text-align:center;font-weight:700}
+.toggle{width:50px;height:30px;border-radius:99px;background:var(--line);position:relative;transition:.2s;flex:none}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.toggle.on{background:var(--ok)}
+.toggle.on::after{left:23px}
+.days{display:flex;gap:5px;margin-top:8px}
+.days button{flex:1;height:36px;border-radius:10px;background:var(--muted-soft);font-size:13px;font-weight:600;color:var(--hint)}
+.days button.on{background:var(--accent);color:#fff}
+.explain{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--accent-soft);font-size:13px}
+
+/* история */
+.tl{position:relative;padding-left:22px}
+.tl::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:var(--line)}
+.ev{position:relative;margin-bottom:10px}
+.ev::before{content:"";position:absolute;left:-20px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--card);border:3px solid var(--accent)}
+.ev.bad::before{border-color:var(--bad)}.ev.ok::before{border-color:var(--ok)}.ev.make::before{border-color:var(--make)}.ev.mute::before{border-color:var(--hint)}
+
+/* мастер */
+.steps{display:flex;gap:6px;margin:4px 0 16px}
+.steps i{flex:1;height:5px;border-radius:9px;background:var(--line)}
+.steps i.on{background:var(--accent)}
+.wizard-foot{display:flex;gap:8px;margin-top:16px}
+.check{width:24px;height:24px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;flex:none}
+.check.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.check svg{width:15px;height:15px;stroke-width:3}
+.toast{position:absolute;left:16px;right:16px;bottom:86px;background:#14161A;color:#fff;border-radius:14px;padding:12px 14px;font-size:14px;z-index:30;animation:up .25s;display:flex;gap:10px;align-items:center}
+.toast svg{color:#3CC27F}
+</style>
+</head>
+<body>
+
+<aside class="proto-panel">
+  <h1>Прототип интерфейса</h1>
+  <p>Нажимайте на кнопки внутри «телефона» — все действия работают. Данные учеников вымышленные.</p>
+  <button onclick="go('home')">🏠 Главная</button>
+  <button onclick="go('schedule')">📅 Расписание</button>
+  <button onclick="go('mark')">✅ Отметить дежурство</button>
+  <button onclick="go('students')">👥 Ученики</button>
+  <button onclick="go('history')">🕘 История</button>
+  <button onclick="go('settings')">⚙️ Настройки</button>
+  <hr>
+  <button onclick="startWizard()">✨ Мастер первой настройки</button>
+  <button onclick="toggleTheme()">🌗 Светлая / тёмная тема</button>
+</aside>
+
+<div class="phone" id="phone">
+  <div class="tg-bar">
+    <button class="icon-btn" id="backBtn" onclick="back()" aria-label="Назад" style="visibility:hidden"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button>
+    <div style="text-align:center"><div class="title" id="barTitle">График дежурств</div><div class="sub">мини-приложение</div></div>
+    <button class="icon-btn" onclick="go('settings')" aria-label="Настройки"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </div>
+  <main class="content" id="content"></main>
+  <nav class="tabs" id="tabs"></nav>
+  <div id="overlay"></div>
+</div>
+
+<script>
+/* ======================= ИКОНКИ ======================= */
+const I = {
+  home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  cal:'<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  check:'<path d="M20 6 9 17l-5-5"/>',
+  mark:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  users:'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  x:'<path d="M18 6 6 18M6 6l12 12"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  list:'<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
+  pause:'<circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/>',
+  trash:'<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  swap:'<path d="M7 16V4M3 8l4-4 4 4M17 8v12M21 16l-4 4-4-4"/>',
+  people:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 12 0v1M19 8v6M16 11h6"/>',
+  ban:'<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+  down:'<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
+  print:'<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>',
+  warn:'<path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>',
+  up:'<path d="m18 15-6-6-6 6"/>', dn:'<path d="m6 9 6 6 6-6"/>',
+  chev:'<path d="m9 18 6-6-6-6"/>', left:'<path d="m15 18-6-6 6-6"/>',
+  star:'<path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/>',
+  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  bell:'<path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/>',
+  shield:'<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>',
+  link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+};
+const ic = (n, s='') => `<svg viewBox="0 0 24 24" ${s}>${I[n]}</svg>`;
+
+/* ======================= ДЕМО-ДАННЫЕ ======================= */
+const S = {
+  theme:'light', tab:'home', history:[], schedCls:'all', stCls:'8А', overlay:null,
+  classes:{
+    '8А':{day:4, seats:2, perAbsence:2, maxRow:0, maxDebt:0, auto:true,
+      students:['Алексеев Артём','Белова Дарья','Васильев Илья','Григорьева Мария','Денисов Кирилл','Егорова Софья','Жуков Максим','Зайцева Анна','Ильин Глеб','Карпова Алиса']},
+    '9А':{day:5, seats:2, perAbsence:2, maxRow:0, maxDebt:0, auto:true,
+      students:['Козлов Никита','Лебедева Полина','Морозов Егор','Новикова Вера','Орлов Тимур','Павлова Ева','Романов Лев','Соколова Ника']},
+  },
+  debt:{'Морозов Егор':1}, excluded:{'Ильин Глеб':'до 18 декабря · болеет'},
+  // отметка за пт 4 декабря (9А) ещё не сделана
+  mark:{cls:'9А', date:'Пятница, 4 декабря', list:[
+    {name:'Морозов Егор', kind:'make', st:null, sub:null, unavailable:[]},
+    {name:'Новикова Вера', kind:'reg', st:null, sub:null, unavailable:[]},
+  ], queue:['Орлов Тимур','Павлова Ева','Романов Лев','Соколова Ника']},
+  marked:false,
+};
+const DUTIES = [
+  {d:26,m:'нояб',w:'чт',cls:'8А',past:true,people:[['Алексеев Артём','reg','ok'],['Белова Дарья','reg','ok']]},
+  {d:27,m:'нояб',w:'пт',cls:'9А',past:true,people:[['Козлов Никита','reg','ok'],['Лебедева Полина','reg','ok']]},
+  {d:3,m:'дек',w:'чт',cls:'8А',past:true,people:[['Васильев Илья','reg','ok'],['Григорьева Мария','reg','ok']]},
+  {d:4,m:'дек',w:'пт',cls:'9А',past:true,unmarked:true,people:[['Морозов Егор','make','wait'],['Новикова Вера','reg','wait']]},
+  {d:10,m:'дек',w:'чт',cls:'8А',people:[['Денисов Кирилл','reg'],['Егорова Софья','reg']],locked:true},
+  {d:11,m:'дек',w:'пт',cls:'9А',people:[['Морозов Егор','reg'],['Орлов Тимур','reg']],locked:true},
+  {d:17,m:'дек',w:'чт',cls:'8А',people:[['Жуков Максим','reg'],['Зайцева Анна','reg']]},
+  {d:18,m:'дек',w:'пт',cls:'9А',people:[['Павлова Ева','reg'],['Романов Лев','reg']]},
+  {d:24,m:'дек',w:'чт',cls:'8А',people:[['Ильин Глеб','reg'],['Карпова Алиса','reg']]},
+  {d:25,m:'дек',w:'пт',cls:'9А',people:[['Соколова Ника','reg'],['Козлов Никита','reg']]},
+  {hol:'Зимние каникулы · 29 декабря — 11 января'},
+  {d:14,m:'янв',w:'чт',cls:'8А',people:[['Алексеев Артём','reg'],['Белова Дарья','reg']]},
+  {d:15,m:'янв',w:'пт',cls:'9А',people:[['Лебедева Полина','reg'],['Морозов Егор','reg']]},
+];
+const HISTORY = [
+  {t:'ev bad',when:'Сегодня, 09:12',title:'Напоминание: не отмечено дежурство 9А за 4 декабря',body:'Бот напомнил повторно'},
+  {t:'ev make',when:'3 дек, 15:04',title:'8А · 3 декабря — все пришли',body:'Васильев Илья, Григорьева Мария · очередное'},
+  {t:'ev mute',when:'2 дек, 18:30',title:'Ильин Глеб временно исключён',body:'До 18 декабря, причина: болеет. Очередь сдвинулась, долг не начислен'},
+  {t:'ev bad',when:'27 нояб, 15:10',title:'9А · Морозов Егор не пришёл',body:'Автозамена: Новикова Вера → нет в школе, дежурил Лебедева Полина. Морозову +1 отработка'},
+  {t:'ev',when:'27 нояб, 15:11',title:'Расписание пересчитано',body:'4 дек: Морозов (отработка), Новикова · 11 дек: Морозов (очередное), Орлов'},
+  {t:'ev ok',when:'26 нояб, 15:02',title:'8А · 26 ноября — все пришли',body:'Алексеев Артём, Белова Дарья'},
+  {t:'ev',when:'20 нояб, 19:40',title:'Мастер настройки завершён',body:'Учёт начат с 20 ноября. Добавлено 18 учеников, 2 класса'},
+];
+
+/* ======================= НАВИГАЦИЯ ======================= */
+const TABS = [['home','Главная','home'],['schedule','Расписание','cal'],['mark','Отметить','mark'],['students','Ученики','users'],['history','История','clock']];
+const TITLES = {home:'График дежурств',schedule:'Расписание',mark:'Отметить дежурство',students:'Ученики',history:'История',settings:'Настройки',wizard:'Первая настройка'};
+
+function go(tab, push=true){
+  if(push && S.tab!==tab) S.history.push(S.tab);
+  S.tab=tab; closeSheet(); render();
+}
+function back(){ const t=S.history.pop(); if(t){S.tab=t; render();} }
+function toggleTheme(){ S.theme=S.theme==='light'?'dark':'light'; document.documentElement.dataset.theme=S.theme; document.body.dataset.theme=S.theme; render(); }
+
+function render(){
+  document.getElementById('barTitle').textContent = TITLES[S.tab];
+  document.getElementById('backBtn').style.visibility = S.history.length && !TABS.some(t=>t[0]===S.tab) ? 'visible':'hidden';
+  document.getElementById('tabs').innerHTML = TABS.map(([id,label,icon])=>
+    `<button class="tab ${S.tab===id?'active':''}" onclick="go('${id}')">${ic(icon)}${label}${id==='mark'&&!S.marked?'<span class="dot"></span>':''}</button>`).join('');
+  document.getElementById('tabs').style.display = S.tab==='wizard'?'none':'flex';
+  document.getElementById('content').innerHTML = `<div class="screen">${SCREENS[S.tab]()}</div>`;
+  document.getElementById('content').scrollTop=0;
+}
+
+/* ======================= ШТОРКА И ТОСТ ======================= */
+function sheet(html){ document.getElementById('overlay').innerHTML =
+  `<div class="sheet-wrap" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="grab"></div>${html}</div></div>`; }
+function closeSheet(){ document.getElementById('overlay').innerHTML=''; }
+let toastTimer;
+function toast(t){ closeSheet(); const o=document.getElementById('overlay');
+  o.innerHTML=`<div class="toast">${ic('check')}${t}</div>`; clearTimeout(toastTimer); toastTimer=setTimeout(()=>o.innerHTML='',2400); }
+
+/* ======================= ВСПОМОГАТЕЛЬНОЕ ======================= */
+const initials = n => n.split(' ').slice(0,2).map(p=>p[0]).join('');
+const COLORS = ['#2F7CF6','#7C4DDB','#1E9E62','#D9682B','#C2417A','#0F9AA8','#8A6D1F'];
+const av = n => { const c=COLORS[[...n].reduce((a,ch)=>a+ch.charCodeAt(0),0)%COLORS.length];
+  return `<div class="avatar" style="background:${c}22;color:${c}">${initials(n)}</div>`; };
+const kindChip = k => k==='make' ? '<span class="chip c-make">Отработка</span>' : k==='sub' ? '<span class="chip c-warn">Замена</span>' : k==='man' ? '<span class="chip c-mute">Вручную</span>' : '<span class="chip c-reg">Очередное</span>';
+const stChip = s => s==='ok' ? '<span class="chip c-ok">Пришёл</span>' : s==='bad' ? '<span class="chip c-bad">Не пришёл</span>' : s==='wait' ? '<span class="chip c-warn">Не отмечено</span>' : '';
+
+/* ======================= ЭКРАНЫ ======================= */
+const SCREENS = {
+
+home(){
+  const next = DUTIES.filter(x=>x.cls && !x.past);
+  const n1 = next[0], n2 = next[1];
+  return `
+  <h2>Добрый вечер! 👋</h2>
+  ${!S.marked ? `<div class="alert">${ic('warn')}<div class="grow"><div class="b">Отметьте дежурство</div><div class="small">9А · пятница, 4 декабря</div></div>
+     <button class="chip c-warn" style="padding:7px 12px" onclick="go('mark')">Отметить</button></div>` : ''}
+  <div class="hero">
+    <div class="when">Ближайшее · через 4 дня</div>
+    <div class="big">Четверг, 10 декабря · ${n1.cls}</div>
+    ${n1.people.map(p=>`<div class="person"><span class="b">${p[0]}</span><span class="tag">${p[1]==='make'?'Отработка':'Очередное'}</span></div>`).join('')}
+  </div>
+  <div class="card" onclick="openDuty(${DUTIES.indexOf(n2)})" style="cursor:pointer">
+    <div class="duty"><div class="date-badge b9"><div class="dd">11</div><div class="ww">пт</div></div>
+      <div class="grow"><div class="row between"><span class="b">9А · пятница</span>${ic('chev','style="color:var(--hint);width:18px"')}</div>
+      <div class="names">${n2.people.map(p=>`<div class="n"><span>${p[0]}</span>${kindChip(p[1])}</div>`).join('')}</div></div></div>
+  </div>
+  <h3>Статистика за год</h3>
+  <div class="stats">
+    <div class="stat"><div class="v">14</div><div class="hint small">дежурств</div></div>
+    <div class="stat"><div class="v" style="color:var(--bad)">1</div><div class="hint small">пропуск</div></div>
+    <div class="stat"><div class="v" style="color:var(--make)">1</div><div class="hint small">должен отработать</div></div>
+  </div>
+  <h3>Очередь по классам</h3>
+  ${['8А','9А'].map((c,i)=>`<div class="card" onclick="S.stCls='${c}';go('students')" style="cursor:pointer">
+    <div class="row between"><div><div class="b">${c} · ${i?'пятница':'четверг'}</div><div class="hint small">Круг: отдежурили ${i?4:4} из ${S.classes[c].students.length}</div></div>
+    <span class="chip ${i?'c-make':'c-reg'}">${S.classes[c].students.length} учеников</span></div>
+    <div class="progress"><i style="width:${i?50:40}%;${i?'background:var(--make)':''}"></i></div></div>`).join('')}
+  `;
+},
+
+schedule(){
+  const f=S.schedCls;
+  const items = DUTIES.filter(x=>x.hol || f==='all' || x.cls===f);
+  return `
+  <div class="row" style="margin-bottom:12px">
+    <div class="seg grow">${['all','8А','9А'].map(c=>`<button class="${f===c?'on':''}" onclick="S.schedCls='${c}';render()">${c==='all'?'Все':c}</button>`).join('')}</div>
+    <button class="icon-btn" style="background:var(--accent-soft)" onclick="openExport()" aria-label="Экспорт">${ic('down')}</button>
+  </div>
+  <div class="card">
+    <div class="row between" style="margin-bottom:10px">
+      <button class="icon-btn" onclick="toast('Ноябрь 2026')">${ic('left')}</button><span class="b">Декабрь 2026</span>
+      <button class="icon-btn" onclick="toast('Январь 2027')">${ic('chev')}</button></div>
+    ${calendar(f)}
+    <div class="row" style="gap:14px;margin-top:10px;font-size:12px" >
+      <span class="row" style="gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:var(--accent-soft);outline:1px solid var(--accent)"></i>8А</span>
+      <span class="row" style="gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:var(--make-soft);outline:1px solid var(--make)"></i>9А</span>
+      <span class="row" style="gap:5px"><i style="width:10px;height:10px;border-radius:3px;background:var(--muted-soft)"></i>каникулы</span>
+    </div>
+  </div>
+  <h3>Список дежурств</h3>
+  ${items.map(x=> x.hol ? `<div class="holiday">${ic('sun')}${x.hol}<span class="hint small" style="margin-left:auto">без дежурств</span></div>` : dutyCard(x)).join('')}
+  <p class="hint small" style="text-align:center;margin-top:6px">Пунктирная рамка — прогноз: он может измениться после пропусков.<br>Нажмите на дежурство, чтобы изменить его.</p>`;
+},
+
+mark(){
+  const m=S.mark;
+  if(S.marked) return `<div class="card" style="text-align:center;padding:28px 16px">
+      <div style="width:64px;height:64px;border-radius:50%;background:var(--ok-soft);color:var(--ok);display:grid;place-items:center;margin:0 auto 12px">${ic('check','style="width:32px;height:32px"')}</div>
+      <div class="b" style="font-size:18px">Всё отмечено</div><div class="hint" style="margin-top:4px">Следующее дежурство — четверг, 10 декабря (8А).<br>Бот напомнит отметить его в 15:00.</div></div>
+      <button class="btn btn-soft" onclick="S.marked=false;S.mark.list.forEach(p=>{p.st=null;p.sub=null;p.unavailable=[]});render()">Показать прошлую отметку снова (демо)</button>`;
+  const done = m.list.every(p=>p.st && (p.st==='ok' || p.sub));
+  return `
+  <div class="card" style="background:var(--accent-soft);box-shadow:none">
+    <div class="b">${m.cls} · ${m.date}</div><div class="small hint">Отметьте, кто пришёл. Если кого-то нет, замена подберётся автоматически.</div></div>
+  <div class="mark">
+  ${m.list.map((p,i)=>`
+    <div class="card" style="margin:0">
+      <div class="row">${av(p.name)}<div class="grow"><div class="b">${p.name}</div><div style="margin-top:3px">${kindChip(p.kind)}</div></div></div>
+      <div class="mark-btns">
+        <button class="ok ${p.st==='ok'?'on':''}" onclick="setMark(${i},'ok')">${ic('check')}Пришёл</button>
+        <button class="bad ${p.st==='bad'?'on':''}" onclick="setMark(${i},'bad')">${ic('x')}Не пришёл</button>
+      </div>
+      ${p.st==='bad' ? (p.sub ? `<div class="sub-box">
+          <div class="small hint">Вместо него дежурит${S.classes[m.cls].auto?' (подобрано автоматически)':''}:</div>
+          <div class="row" style="margin-top:6px"><div class="b grow">${p.sub}</div>${kindChip('sub')}</div>
+          <div class="links"><button onclick="subAbsent(${i})">Его тоже нет</button><button onclick="pickSub(${i})">Выбрать другого</button></div>
+          <div class="small hint" style="margin-top:6px">${p.name.split(' ')[0]} получит +${S.classes[m.cls].perAbsence-1} отработку — система сама поставит её в расписание.</div>
+        </div>` : `<div class="sub-box" style="background:var(--bad-soft)">Свободных учеников не осталось. <button style="color:var(--accent);font-weight:600" onclick="pickSub(${i})">Выбрать вручную</button></div>`) : ''}
+    </div>`).join('')}
+  </div>
+  <div style="display:grid;gap:8px;margin-top:14px">
+    <button class="btn btn-primary" onclick="${done?"saveMark()":"allCame()"}">${done?'Сохранить отметку':'Все пришли'}</button>
+    <button class="btn btn-ghost" onclick="cancelDuty()">Дежурство не состоялось</button>
+  </div>`;
+},
+
+students(){
+  const c=S.stCls, cl=S.classes[c];
+  return `
+  <div class="seg" style="margin-bottom:12px">${['8А','9А'].map(x=>`<button class="${c===x?'on':''}" onclick="S.stCls='${x}';render()">${x} · ${S.classes[x].students.length}</button>`).join('')}</div>
+  <div class="row" style="gap:8px;margin-bottom:12px">
+    <button class="btn btn-primary" style="height:44px" onclick="addOne()">${ic('plus')}Добавить</button>
+    <button class="btn btn-soft" style="height:44px" onclick="addBulk()">${ic('list')}Списком</button>
+  </div>
+  <div class="card list" style="padding:4px 14px">
+  ${cl.students.map((n,i)=>`
+    <div class="item" onclick="openStudent('${n}')" style="cursor:pointer">
+      <div class="num">${i+1}</div>
+      <div class="grow"><div class="${S.excluded[n]?'hint':''}" style="font-weight:500">${n}</div>
+        <div class="row" style="gap:5px;margin-top:3px;flex-wrap:wrap">
+          ${S.debt[n]?`<span class="chip c-make">Должен ${S.debt[n]}</span>`:''}
+          ${S.excluded[n]?`<span class="chip c-mute">${ic('pause','style="width:12px;height:12px"')} ${S.excluded[n]}</span>`:''}
+        </div></div>
+      <div class="row" style="gap:0">
+        <button class="icon-btn" style="width:30px;color:var(--hint)" onclick="event.stopPropagation();move('${c}',${i},-1)" aria-label="Выше">${ic('up')}</button>
+        <button class="icon-btn" style="width:30px;color:var(--hint)" onclick="event.stopPropagation();move('${c}',${i},1)" aria-label="Ниже">${ic('dn')}</button>
+      </div>
+    </div>`).join('')}
+  </div>
+  <p class="hint small" style="text-align:center">Номер — место в очереди. Стрелками меняется порядок.</p>`;
+},
+
+history(){
+  return `
+  <div class="row" style="gap:6px;margin-bottom:14px;overflow-x:auto">
+    <span class="chip c-reg" style="padding:6px 12px">Все</span><span class="chip c-mute" style="padding:6px 12px">Пропуски</span>
+    <span class="chip c-mute" style="padding:6px 12px">Замены</span><span class="chip c-mute" style="padding:6px 12px">Изменения</span></div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="b" style="margin-bottom:8px">Итоги по ученикам</div>
+    <div class="list">
+    ${[['Морозов Егор','9А',2,1,1],['Лебедева Полина','9А',2,0,0],['Алексеев Артём','8А',1,0,0]].map(r=>`
+      <div class="item">${av(r[0])}<div class="grow"><div style="font-weight:500">${r[0]}</div><div class="hint small">${r[1]}</div></div>
+      <div style="text-align:right;font-size:12px" class="hint">дежурств <b style="color:var(--text)">${r[2]}</b> · пропусков <b style="color:var(--bad)">${r[3]}</b><br>должен <b style="color:var(--make)">${r[4]}</b></div></div>`).join('')}
+    </div>
+    <button class="btn btn-soft" style="height:40px;margin-top:8px" onclick="openExport()">Вся статистика в Excel</button>
+  </div>
+  <h3>Журнал изменений</h3>
+  <div class="tl">${HISTORY.map(h=>`<div class="${h.t}"><div class="card" style="margin:0"><div class="hint small">${h.when}</div><div class="b" style="margin:2px 0">${h.title}</div><div class="small">${h.body}</div></div></div>`).join('')}</div>`;
+},
+
+settings(){
+  return `
+  ${['8А','9А'].map(c=>{ const cl=S.classes[c]; return `
+  <h3>Класс ${c}</h3>
+  <div class="card" style="padding:4px 14px">
+    <div class="set-col"><div class="b">День дежурства</div>
+      <div class="days">${['Пн','Вт','Ср','Чт','Пт','Сб'].map((d,i)=>`<button class="${cl.day===i+1?'on':''}" onclick="S.classes['${c}'].day=${i+1};render()">${d}</button>`).join('')}</div></div>
+    <div class="set"><div><div class="b">Дежурных за раз</div><div class="hint small">На отдельную дату можно поставить больше</div></div>
+      ${stepper(c,'seats',1,5)}</div>
+    <div class="set-col"><div class="b">За один пропуск ученик дежурит</div>
+      <div class="seg" style="margin-top:8px">${[1,2,3].map(v=>`<button class="${cl.perAbsence===v?'on':''}" onclick="S.classes['${c}'].perAbsence=${v};render()">${v} ${v===1?'раз':'раза'}</button>`).join('')}</div>
+      <div class="explain">${cl.perAbsence===1?'Ученик просто отдежурит пропущенное в ближайшую дату. Остальные не сдвигаются.':cl.perAbsence===2?'Одно дежурство — за пропуск, второе — своё очередное. Как в примере: Петров, Иванов, Иванов, Сидоров.':'Два дополнительных дежурства за пропуск и своё очередное.'}</div></div>
+    <div class="set-col"><div class="b">Не больше дежурств подряд</div>
+      <div class="seg" style="margin-top:8px">${[[0,'Без огранич.'],[2,'2'],[3,'3']].map(([v,l])=>`<button class="${cl.maxRow===v?'on':''}" onclick="S.classes['${c}'].maxRow=${v};render()">${l}</button>`).join('')}</div></div>
+    <div class="set-col"><div class="b">Максимальный долг</div>
+      <div class="seg" style="margin-top:8px">${[[0,'Без огранич.'],[2,'2'],[4,'4']].map(([v,l])=>`<button class="${cl.maxDebt===v?'on':''}" onclick="S.classes['${c}'].maxDebt=${v};render()">${l}</button>`).join('')}</div></div>
+    <div class="set"><div><div class="b">Автозамена</div><div class="hint small">Ставить следующего по очереди, если кто-то не пришёл</div></div>
+      <button class="toggle ${cl.auto?'on':''}" onclick="S.classes['${c}'].auto=!S.classes['${c}'].auto;render()" aria-label="Автозамена"></button></div>
+  </div>`}).join('')}
+  <h3>Уведомления в боте</h3>
+  <div class="card" style="padding:4px 14px">
+    <div class="set"><div><div class="b">Кто дежурит завтра</div><div class="hint small">Накануне</div></div><span class="chip c-reg">18:00</span></div>
+    <div class="set"><div><div class="b">Отметить посещаемость</div><div class="hint small">В день дежурства</div></div><span class="chip c-reg">15:00</span></div>
+    <div class="set"><div class="b">Изменения в расписании</div><button class="toggle on" onclick="this.classList.toggle('on')"></button></div>
+  </div>
+  <h3>Учебный год</h3>
+  <div class="card" style="padding:4px 14px">
+    <div class="set"><div class="b">1 сентября 2026 — 31 мая 2027</div><button class="chip c-reg" onclick="toast('Даты учебного года открываются для правки')">Изменить</button></div>
+    <div class="set" onclick="toast('Открывается список каникул и праздников')" style="cursor:pointer"><div><div class="b">Каникулы и праздники</div><div class="hint small">4 периода · дежурств в эти дни нет</div></div>${ic('chev','style="color:var(--hint)"')}</div>
+  </div>
+  <h3>Доступ</h3>
+  <div class="card" style="padding:4px 14px">
+    <div class="set"><div class="row">${av('Руководитель')}<div><div class="b">Вы</div><div class="hint small">Руководитель</div></div></div></div>
+    <button class="action" onclick="invite()">${ic('people')}Пригласить помощника</button>
+  </div>
+  <h3>Оформление и данные</h3>
+  <div class="card" style="padding:4px 14px">
+    <div class="set-col"><div class="b">Тема</div><div class="seg" style="margin-top:8px">
+      <button class="${S.theme==='light'?'on':''}" onclick="S.theme='dark';toggleTheme()">Светлая</button>
+      <button class="${S.theme==='dark'?'on':''}" onclick="S.theme='light';toggleTheme()">Тёмная</button>
+      <button onclick="toast('В приложении тема берётся из Telegram')">Как в Telegram</button></div></div>
+    <button class="action" onclick="startWizard()">${ic('star')}Пройти первую настройку заново</button>
+    <button class="action" onclick="openExport()">${ic('down')}Экспорт и печать</button>
+    <button class="action danger" onclick="sheet('<h4>Удалить все данные?</h4><p class=hint style=margin-bottom:14px>Ученики, расписание и история будут удалены без возможности восстановления.</p><button class=\\'btn btn-danger\\' onclick=toast(\\'В прототипе ничего не удаляется\\')>Удалить навсегда</button>')">${ic('trash')}Удалить все данные</button>
+  </div>`;
+},
+
+wizard(){ return wizardScreen(); },
+};
+
+/* ======================= КАЛЕНДАРЬ И КАРТОЧКИ ======================= */
+function calendar(f){
+  let h = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>`<div class="dn">${d}</div>`).join('');
+  h += '<div class="d off">30</div>';                    // 1 декабря 2026 — вторник
+  for(let d=1; d<=31; d++){
+    const wd = (d+0)%7;                                  // 1→вт(1) … 0=пн
+    let cls='d';
+    if(d===6) cls+=' today';
+    if(d>=29) cls+=' hol';
+    else if(wd===3 && f!=='9А') cls+=' duty8';
+    else if(wd===4 && f!=='8А') cls+=' duty9';
+    if(wd>=5) cls+=' off';
+    const isDuty = cls.includes('duty');
+    h += `<div class="${cls}" ${isDuty?`onclick="openDuty(${DUTIES.findIndex(x=>x.d===d&&x.m==='дек')})" style="cursor:pointer"`:''}>${d}${isDuty?`<small>${wd===3?'8А':'9А'}</small>`:''}</div>`;
+  }
+  h += '<div class="d off">1</div><div class="d off">2</div><div class="d off">3</div>';
+  return `<div class="cal">${h}</div>`;
+}
+function dutyCard(x){
+  const i=DUTIES.indexOf(x);
+  return `<div class="card ${x.past?'':'forecast'}" onclick="openDuty(${i})" style="cursor:pointer">
+    <div class="duty"><div class="date-badge ${x.cls==='8А'?'b8':'b9'}"><div class="dd">${x.d}</div><div class="ww">${x.w}</div></div>
+    <div class="grow"><div class="row between"><span class="b">${x.cls} · ${x.d} ${x.m}</span>
+      ${x.past ? (x.unmarked?'<span class="chip c-warn">Не отмечено</span>':'<span class="chip c-ok">Проведено</span>') : x.locked?'<span class="chip c-reg">Подтверждено</span>':'<span class="chip c-mute">Прогноз</span>'}</div>
+    <div class="names">${x.people.map(p=>`<div class="n"><span>${p[0]}</span>${kindChip(p[1])}</div>`).join('')}</div></div></div></div>`;
+}
+
+/* ======================= ДЕЙСТВИЯ ======================= */
+function openDuty(i){
+  const x=DUTIES[i]; if(!x||!x.cls) return;
+  sheet(`<h4>${x.cls} · ${x.w==='чт'?'четверг':'пятница'}, ${x.d} ${x.m}</h4>
+    <div class="hint" style="margin-bottom:10px">${x.past?'Прошедшее дежурство':'Будущее дежурство'}</div>
+    <div class="card" style="box-shadow:none;background:var(--bg)">${x.people.map(p=>`<div class="row" style="padding:6px 0">${av(p[0])}<div class="grow b">${p[0]}</div>${kindChip(p[1])}</div>`).join('')}</div>
+    ${x.past ? `
+      <button class="action" onclick="go('mark')">${ic('mark')}${x.unmarked?'Отметить посещаемость':'Исправить отметку'}</button>
+      <button class="action" onclick="toast('Изменения сохранены в истории')">${ic('edit')}Указать, кто дежурил фактически</button>` : `
+      <button class="action" onclick="replaceIn(${i})">${ic('swap')}Поставить другого ученика</button>
+      <button class="action" onclick="seats(${i})">${ic('people')}Дежурных в этот день: ${x.people.length}</button>
+      <button class="action danger" onclick="toast('Дежурство отменено, очередь не сдвинулась')">${ic('ban')}Отменить дежурство в этот день</button>`}
+  `);
+}
+function replaceIn(i){
+  const x=DUTIES[i], all=S.classes[x.cls].students;
+  sheet(`<h4>Кого поставить?</h4><div class="hint" style="margin-bottom:8px">Назначение закрепится. Тот, кого заменили, встанет на ближайшую свободную дату.</div>
+    ${all.filter(n=>!x.people.some(p=>p[0]===n)).map(n=>`<button class="action" onclick="doReplace(${i},'${n}')">${av(n)}<span class="grow">${n}</span></button>`).join('')}`);
+}
+function doReplace(i,n){ const x=DUTIES[i]; const old=x.people[0][0]; x.people[0]=[n,'man']; render(); toast(`${n} вместо ${old.split(' ')[0]} · расписание пересчитано`); }
+function seats(i){
+  sheet(`<h4>Сколько дежурных в этот день?</h4><div class="seg" style="margin:12px 0">${[1,2,3,4].map(v=>`<button class="${DUTIES[i].people.length===v?'on':''}" onclick="setSeats(${i},${v})">${v}</button>`).join('')}</div>
+    <div class="hint small">Остальные даты используют настройку класса.</div>`);
+}
+function setSeats(i,v){ const x=DUTIES[i]; const pool=S.classes[x.cls].students.filter(n=>!x.people.some(p=>p[0]===n));
+  while(x.people.length<v) x.people.push([pool.shift(),'reg']); x.people.length=v; render(); toast(`На ${x.d} ${x.m} — ${v} дежурных`); }
+
+function setMark(i,st){
+  const p=S.mark.list[i]; p.st=st;
+  if(st==='bad' && !p.sub && S.classes[S.mark.cls].auto) p.sub = nextFree(i);
+  if(st==='ok') p.sub=null;
+  render();
+}
+function nextFree(i){
+  const busy = new Set(S.mark.list.flatMap(p=>[p.name,p.sub]).concat(S.mark.list[i].unavailable));
+  return S.mark.queue.find(n=>!busy.has(n)) || null;
+}
+function subAbsent(i){ const p=S.mark.list[i]; p.unavailable.push(p.sub); p.sub=null; p.sub=nextFree(i); render(); }
+function pickSub(i){
+  const p=S.mark.list[i]; const all=S.classes[S.mark.cls].students.filter(n=>!S.mark.list.some(x=>x.name===n));
+  sheet(`<h4>Кто дежурил вместо ${p.name.split(' ')[0]}?</h4>${all.map(n=>`<button class="action" onclick="S.mark.list[${i}].sub='${n}';closeSheet();render()">${av(n)}<span class="grow">${n}</span></button>`).join('')}`);
+}
+function allCame(){ S.mark.list.forEach(p=>{p.st='ok';p.sub=null}); saveMark(); }
+function saveMark(){
+  const d=DUTIES.find(x=>x.unmarked);
+  if(d){ d.unmarked=false; d.people=S.mark.list.map(p=>p.st==='ok'?[p.name,p.kind,'ok']:[p.sub,'sub','ok']); }
+  S.mark.list.filter(p=>p.st==='bad').forEach(p=>S.debt[p.name]=(S.debt[p.name]||0)+S.classes[S.mark.cls].perAbsence-1);
+  S.marked=true; render(); toast('Отметка сохранена, расписание обновлено');
+}
+function cancelDuty(){ sheet(`<h4>Дежурство не состоялось?</h4><p class="hint" style="margin-bottom:12px">Например, экскурсия или отмена уроков. Никому не начислится пропуск, очередь не сдвинется.</p>
+  <input class="input" placeholder="Причина (необязательно)" style="margin-bottom:12px"><button class="btn btn-primary" onclick="S.marked=true;render();toast('Дежурство отмечено как несостоявшееся')">Подтвердить</button>`); }
+
+function openStudent(n){
+  sheet(`<div class="row" style="margin-bottom:12px">${av(n)}<div><h4 style="margin:0">${n}</h4><div class="hint small">${S.stCls}</div></div></div>
+    <div class="stats"><div class="stat" style="background:var(--bg)"><div class="v">3</div><div class="hint small">дежурств</div></div>
+      <div class="stat" style="background:var(--bg)"><div class="v" style="color:var(--bad)">${S.debt[n]?1:0}</div><div class="hint small">пропусков</div></div>
+      <div class="stat" style="background:var(--bg)"><div class="v" style="color:var(--make)">${S.debt[n]||0}</div><div class="hint small">должен</div></div></div>
+    <button class="action" onclick="rename('${n}')">${ic('edit')}Изменить ФИО</button>
+    <button class="action" onclick="exclude('${n}')">${ic('pause')}${S.excluded[n]?'Вернуть в очередь':'Временно исключить'}</button>
+    <button class="action" onclick="debtFix('${n}')">${ic('swap')}Изменить долг вручную</button>
+    <button class="action danger" onclick="removeSt('${n}')">${ic('trash')}Убрать из класса</button>`);
+}
+function rename(n){ sheet(`<h4>ФИО ученика</h4><input id="nm" class="input" value="${n}" style="margin:12px 0"><button class="btn btn-primary" onclick="doRename('${n}')">Сохранить</button>`); }
+function doRename(n){ const v=document.getElementById('nm').value.trim(); if(!v) return; const a=S.classes[S.stCls].students; a[a.indexOf(n)]=v; render(); toast('ФИО изменено'); }
+function exclude(n){
+  if(S.excluded[n]){ delete S.excluded[n]; render(); return toast(`${n.split(' ')[0]} снова в очереди`); }
+  sheet(`<h4>Временно исключить</h4><p class="hint" style="margin-bottom:12px">Ученик пропускается без долга и вернётся на своё место.</p>
+    <div class="seg" style="margin-bottom:12px"><button class="on">На 2 недели</button><button>На месяц</button><button>До отмены</button></div>
+    <input class="input" placeholder="Причина, например: болеет" style="margin-bottom:12px">
+    <button class="btn btn-primary" onclick="S.excluded['${n}']='на 2 недели';render();toast('Исключён, расписание пересчитано')">Исключить</button>`);
+}
+function debtFix(n){ sheet(`<h4>Долг: ${n.split(' ')[0]}</h4><p class="hint" style="margin-bottom:12px">Сколько дежурств ученик должен отработать.</p>
+  <div class="row between card" style="box-shadow:none;background:var(--bg)"><span class="b">Отработок</span>
+  <div class="stepper"><button onclick="S.debt['${n}']=Math.max(0,(S.debt['${n}']||0)-1);debtFix('${n}')">−</button><span>${S.debt[n]||0}</span><button onclick="S.debt['${n}']=(S.debt['${n}']||0)+1;debtFix('${n}')">+</button></div></div>
+  <input class="input" placeholder="Причина (сохранится в истории)" style="margin:4px 0 12px"><button class="btn btn-primary" onclick="render();toast('Долг изменён')">Готово</button>`); }
+function removeSt(n){ sheet(`<h4>Убрать ${n.split(' ')[0]} из класса?</h4><p class="hint" style="margin-bottom:12px">История дежурств сохранится, ученик пропадёт из очереди.</p>
+  <button class="btn btn-danger" onclick="S.classes[S.stCls].students=S.classes[S.stCls].students.filter(x=>x!=='${n}');render();toast('Ученик убран, история сохранена')">Убрать</button>`); }
+function move(c,i,d){ const a=S.classes[c].students, j=i+d; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; render(); }
+function addOne(){ sheet(`<h4>Новый ученик · ${S.stCls}</h4><input id="nm" class="input" placeholder="Фамилия Имя" style="margin:12px 0"><p class="hint small" style="margin-bottom:12px">Встанет в конец очереди.</p>
+  <button class="btn btn-primary" onclick="const v=document.getElementById('nm').value.trim();if(v){S.classes[S.stCls].students.push(v);render();toast('Ученик добавлен')}">Добавить</button>`); }
+function addBulk(){ sheet(`<h4>Добавить списком · ${S.stCls}</h4><p class="hint" style="margin:4px 0 10px">По одному ученику в строке. Порядок строк — порядок очереди.</p>
+  <textarea id="bulk" class="input" rows="6" placeholder="Иванов Иван&#10;Петров Пётр&#10;Сидорова Анна"></textarea>
+  <button class="btn btn-primary" style="margin-top:12px" onclick="doBulk()">Добавить</button>`); }
+function doBulk(){ const lines=document.getElementById('bulk').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const a=S.classes[S.stCls].students; const fresh=lines.filter(l=>!a.includes(l)); a.push(...fresh); render();
+  toast(`Добавлено: ${fresh.length}${lines.length-fresh.length?`, повторов пропущено: ${lines.length-fresh.length}`:''}`); }
+
+function openExport(){ sheet(`<h4>Экспорт и печать</h4><div class="seg" style="margin:12px 0"><button>Месяц</button><button class="on">Четверть</button><button>Год</button></div>
+  <button class="action" onclick="toast('PDF придёт в чат с ботом')">${ic('down')}PDF-файл</button>
+  <button class="action" onclick="toast('Excel придёт в чат с ботом')">${ic('list')}Таблица Excel</button>
+  <button class="action" onclick="toast('Откроется версия для печати')">${ic('print')}Распечатать</button>`); }
+function invite(){ sheet(`<h4>Пригласить помощника</h4><p class="hint" style="margin-bottom:12px">Отправьте ссылку коллеге. Она работает 48 часов и только один раз.</p>
+  <div class="card row" style="box-shadow:none;background:var(--bg)">${ic('link')}<span class="grow small">t.me/…bot?start=inv_7KQ2</span></div>
+  <button class="btn btn-primary" onclick="toast('Ссылка скопирована')">Скопировать ссылку</button>`); }
+
+/* ======================= МАСТЕР ПЕРВОЙ НАСТРОЙКИ ======================= */
+const W = {step:0, served:new Set(['Алексеев Артём','Белова Дарья','Васильев Илья','Григорьева Мария','Козлов Никита','Лебедева Полина','Морозов Егор','Новикова Вера']), debts:{}};
+function startWizard(){ W.step=0; go('wizard'); }
+function stepper(c,key,min,max){ const v=S.classes[c][key];
+  return `<div class="stepper"><button onclick="S.classes['${c}'].${key}=Math.max(${min},${v}-1);render()">−</button><span>${v}</span><button onclick="S.classes['${c}'].${key}=Math.min(${max},${v}+1);render()">+</button></div>`; }
+function wizardScreen(){
+  const steps=['Классы','Ученики','Кто уже дежурил','Пропуски'];
+  const head = `<div class="steps">${steps.map((_,i)=>`<i class="${i<=W.step?'on':''}"></i>`).join('')}</div>
+    <div class="hint small">Шаг ${W.step+1} из 4</div><h2 style="margin-top:2px">${steps[W.step]}</h2>`;
+  const foot = `<div class="wizard-foot">${W.step?`<button class="btn btn-ghost" style="width:40%" onclick="W.step--;render()">Назад</button>`:''}
+    <button class="btn btn-primary" onclick="${W.step<3?'W.step++;render()':"S.history=[];go('home',false);toast('Готово! Расписание построено до конца года')"}">${W.step<3?'Дальше':'Построить расписание'}</button></div>`;
+  let body='';
+  if(W.step===0) body = `<p class="hint" style="margin-bottom:12px">Какие классы дежурят и в какой день. Потом это можно поменять в настройках.</p>
+    ${['8А','9А'].map(c=>`<div class="card"><div class="row between"><span class="b" style="font-size:17px">${c}</span>${stepper(c,'seats',1,5)}</div>
+      <div class="hint small" style="margin-top:4px">дежурных за раз</div>
+      <div class="days">${['Пн','Вт','Ср','Чт','Пт','Сб'].map((d,i)=>`<button class="${S.classes[c].day===i+1?'on':''}" onclick="S.classes['${c}'].day=${i+1};render()">${d}</button>`).join('')}</div></div>`).join('')}
+    <button class="btn btn-soft" onclick="toast('Появится новая карточка класса')">${ic('plus')}Добавить класс</button>`;
+  if(W.step===1) body = `<p class="hint" style="margin-bottom:12px">Вставьте список учеников <b>в том порядке, в котором они дежурят</b>. Одна строка — один ученик.</p>
+    ${['8А','9А'].map(c=>`<div class="card"><div class="b" style="margin-bottom:8px">${c}</div>
+      <textarea class="input" rows="5">${S.classes[c].students.join('\n')}</textarea>
+      <div class="hint small" style="margin-top:6px">${S.classes[c].students.length} учеников</div></div>`).join('')}`;
+  if(W.step===2) body = `<p class="hint" style="margin-bottom:12px">Год уже идёт. Отметьте, кто <b>уже отдежурил в текущем круге</b> — очередь продолжится с первого неотмеченного.</p>
+    ${['8А','9А'].map(c=>`<h3>${c}</h3><div class="card list" style="padding:4px 14px">${S.classes[c].students.map((n,i)=>`
+      <div class="item" onclick="W.served.has('${n}')?W.served.delete('${n}'):W.served.add('${n}');render()" style="cursor:pointer">
+        <div class="check ${W.served.has(n)?'on':''}">${W.served.has(n)?ic('check'):''}</div><span class="grow">${n}</span><span class="hint small">${i+1}</span></div>`).join('')}</div>`).join('')}`;
+  if(W.step===3) body = `<p class="hint" style="margin-bottom:12px">Есть ли ученики, которые <b>должны отработать</b> пропуски? Если нет — просто нажмите «Построить расписание».</p>
+    ${['8А','9А'].map(c=>`<h3>${c}</h3><div class="card list" style="padding:4px 14px">${S.classes[c].students.map(n=>`
+      <div class="item"><span class="grow">${n}</span><div class="stepper"><button onclick="W.debts['${n}']=Math.max(0,(W.debts['${n}']||0)-1);render()">−</button><span>${W.debts[n]||0}</span><button onclick="W.debts['${n}']=(W.debts['${n}']||0)+1;render()">+</button></div></div>`).join('')}</div>`).join('')}`;
+  return head+body+foot;
+}
+
+render();
+</script>
+</body>
+</html>
