@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/__pycache__
+**/.pytest_cache
+**/.hypothesis
+.git
+.env
+backups
+design
+docs

@@ -304,6 +304,7 @@ class Engine:
                 past[d] = self.apply_fact(f)
                 continue
             if snapshot is None:
+                self.ensure_round(d)  # если круг завершён, на экране он уже новый
                 snapshot = take_snapshot()
             fixed: list[tuple[int, str, bool]] = []
             if f:

@@ -122,8 +122,11 @@ async def recompute(session: AsyncSession, class_id: int, actor: Admin | None = 
             dd.slots = []
         old = [s.planned_student_id for s in dd.slots]
         new = [s.student for s in seats]
-        if old == new:
-            for slot, seat in zip(dd.slots, seats):
+        if sorted(old) == sorted(new) and len(old) == len(new):
+            # те же ученики (возможно, в другом порядке) — это не изменение расписания
+            by_student = {s.student: s for s in seats}
+            for slot in dd.slots:
+                seat = by_student[slot.planned_student_id]
                 slot.planned_kind, slot.pinned = seat.kind, seat.pinned
             continue
         dd.slots.clear()
