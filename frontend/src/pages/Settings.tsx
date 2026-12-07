@@ -2,11 +2,12 @@ import { useState } from "react";
 import { useApp } from "../App";
 import { AdminRow, api, Holiday, Klass, Settings } from "../api";
 import { applyTheme, getThemeChoice, tg, ThemeChoice } from "../telegram";
+import Guide from "./Guide";
 import { DaysPicker, fmtDay, Icon, Seg, Spinner, Stepper, Toggle, useApi, useUi } from "../ui";
 
 const ABSENCE_TEXT: Record<number, string> = {
   1: "Ученик просто отдежурит пропущенное в ближайшую дату. Остальные не сдвигаются.",
-  2: "Одно дежурство — за пропуск, второе — своё очередное. Например: Петров, Иванов, Иванов, Сидоров.",
+  2: "Одно дежурство — за пропуск, второе — своё очередное.",
   3: "Два дополнительных дежурства за пропуск и своё очередное.",
 };
 
@@ -80,7 +81,7 @@ function NewClass() {
   return (
     <>
       <div className="text-lg font-bold mb-3">Новый класс</div>
-      <input className="input" placeholder="Например: 7Б" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className="input" placeholder="Название класса" value={name} onChange={(e) => setName(e.target.value)} />
       <div className="font-semibold mt-3">Дни дежурства</div>
       <DaysPicker value={days} onChange={setDays} />
       <button className="btn-primary mt-4" disabled={!name.trim()} onClick={() => { ui.sheet(null); ui.run(() => api("/classes", "POST", { name, weekdays: days }), "Класс добавлен"); }}>Добавить</button>
@@ -169,6 +170,7 @@ export default function SettingsPage() {
   const ui = useUi();
   const { data: s } = useApi<Settings>("/settings");
   const [theme, setTheme] = useState<ThemeChoice>(getThemeChoice());
+  const [guide, setGuide] = useState(false);
   const put = (patch: Partial<Settings>) => ui.run(() => api("/settings", "PUT", patch), "Сохранено");
 
   return (
@@ -208,6 +210,12 @@ export default function SettingsPage() {
       )}
       <Holidays />
       <Access />
+
+      <h3 className="h3">Помощь</h3>
+      <div className="card !py-1">
+        <button className="action" onClick={() => setGuide(true)}><Icon n="star" className="text-accent" />Как пользоваться — в картинках</button>
+      </div>
+      {guide && <Guide onClose={() => setGuide(false)} doneLabel="Понятно" />}
 
       <h3 className="h3">Оформление</h3>
       <div className="card">

@@ -78,7 +78,7 @@ function addSheet(ui: Ui, cls: number, name: string, bulk: boolean) {
       <div className="text-lg font-bold">{bulk ? "Добавить списком" : "Новый ученик"} · {name}</div>
       <p className="text-hint my-2">{bulk ? "По одному ученику в строке. Порядок строк — порядок в конце очереди." : "Ученик встанет в конец очереди."}</p>
       {bulk ? (
-        <textarea className="input" rows={7} placeholder={"Иванов Иван\nПетров Пётр\nСидорова Анна"} onChange={(e) => (text = e.target.value)} />
+        <textarea className="input" rows={7} placeholder={"Фамилия Имя\nФамилия Имя\n…"} onChange={(e) => (text = e.target.value)} />
       ) : (
         <input className="input" placeholder="Фамилия Имя" autoFocus onChange={(e) => (text = e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()} />

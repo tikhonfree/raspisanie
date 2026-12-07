@@ -2,20 +2,20 @@
 import { useState } from "react";
 import { api, Me } from "../api";
 import { DaysPicker, Icon, Stepper, useUi } from "../ui";
+import Guide from "./Guide";
 
 interface WClass { name: string; weekdays: number[]; seats: number; text: string; served: number[]; debts: Record<number, number> }
 
 const STEPS = ["Классы", "Ученики", "Кто уже дежурил", "Пропуски"];
+const emptyClass = (): WClass => ({ name: "", weekdays: [], seats: 2, text: "", served: [], debts: {} });
 const names = (c: WClass) => c.text.split("\n").map((s) => s.trim()).filter(Boolean);
 
 export default function Wizard({ me, onDone }: { me: Me; onDone: () => void }) {
   const ui = useUi();
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [classes, setClasses] = useState<WClass[]>([
-    { name: "8А", weekdays: [4], seats: 2, text: "", served: [], debts: {} },
-    { name: "9А", weekdays: [5], seats: 2, text: "", served: [], debts: {} },
-  ]);
+  const [classes, setClasses] = useState<WClass[]>([emptyClass()]);
+  const [guide, setGuide] = useState(true);
   const upd = (i: number, patch: Partial<WClass>) => setClasses(classes.map((c, j) => (j === i ? { ...c, ...patch } : c)));
 
   const canNext = step === 0 ? classes.length > 0 && classes.every((c) => c.name.trim() && c.weekdays.length)
@@ -34,15 +34,20 @@ export default function Wizard({ me, onDone }: { me: Me; onDone: () => void }) {
     if (r) onDone();
   };
 
+  if (guide) return <Guide onClose={() => setGuide(false)} />;
+
   return (
     <div className="max-w-[560px] mx-auto px-3.5 pt-5 pb-10 screen" key={step}>
       <div className="flex gap-1.5 mb-4">{STEPS.map((_, i) => <i key={i} className={`flex-1 h-[5px] rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />)}</div>
-      <div className="text-hint text-xs">Шаг {step + 1} из 4</div>
+      <div className="flex justify-between items-center">
+        <span className="text-hint text-xs">Шаг {step + 1} из 4</span>
+        <button className="text-accent text-[13px] font-semibold" onClick={() => setGuide(true)}>Как это работает?</button>
+      </div>
       <h2 className="h2 !mt-0.5">{STEPS[step]}</h2>
 
       {step === 0 && (
         <>
-          <p className="text-hint mb-3">Здравствуйте! Давайте настроим график. Какие классы дежурят и в какие дни? Всё можно поменять потом в настройках.</p>
+          <p className="text-hint mb-3">Здравствуйте! Давайте настроим график. Напишите название класса и выберите, в какой день недели он дежурит. Всё можно поменять потом в настройках.</p>
           {classes.map((c, i) => (
             <div key={i} className="card">
               <div className="flex gap-2 items-center">
@@ -56,7 +61,7 @@ export default function Wizard({ me, onDone }: { me: Me; onDone: () => void }) {
               </div>
             </div>
           ))}
-          <button className="btn-soft" onClick={() => setClasses([...classes, { name: "", weekdays: [1], seats: 2, text: "", served: [], debts: {} }])}>
+          <button className="btn-soft" onClick={() => setClasses([...classes, emptyClass()])}>
             <Icon n="plus" />Добавить класс</button>
         </>
       )}
@@ -67,7 +72,7 @@ export default function Wizard({ me, onDone }: { me: Me; onDone: () => void }) {
           {classes.map((c, i) => (
             <div key={i} className="card">
               <div className="font-semibold mb-2">{c.name}</div>
-              <textarea className="input" rows={7} value={c.text} placeholder={"Иванов Иван\nПетров Пётр\nСидорова Анна"}
+              <textarea className="input" rows={7} value={c.text} placeholder={"Фамилия Имя\nФамилия Имя\n…"}
                 onChange={(e) => upd(i, { text: e.target.value, served: [], debts: {} })} />
               <div className="text-hint text-xs mt-1.5">Учеников: {names(c).length}</div>
             </div>
