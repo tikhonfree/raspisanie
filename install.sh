@@ -8,6 +8,9 @@
 #
 # Можно без вопросов: BOT_TOKEN=... ADMIN_IDS=... [DOMAIN=...] bash install.sh
 set -euo pipefail
+# Весь скрипт внутри функции: bash прочитает его целиком до запуска,
+# поэтому обновление файла через git во время работы ему не мешает.
+main() {
 
 REPO_URL="${REPO_URL:-https://github.com/tikhonfree/raspisanie.git}"
 BRANCH="${BRANCH:-}"
@@ -166,7 +169,7 @@ case "\${1:-help}" in
   status)  docker compose ps ;;
   logs)    docker compose logs -f --tail=100 app ;;
   restart) docker compose restart app ;;
-  update)  bash "$DIR/install.sh" ;;
+  update)  git -C "$DIR" fetch -q origin && git -C "$DIR" reset -q --hard '@{u}' && bash "$DIR/install.sh" ;;
   stop)    docker compose stop ;;
   start)   docker compose up -d ;;
   backup)  f="backups/raspisanie_manual_\$(date +%Y-%m-%d_%H%M).sql.gz"
@@ -176,7 +179,8 @@ case "\${1:-help}" in
            docker compose stop app && gunzip -c "\$2" | docker compose exec -T db psql -q -U raspisanie -d raspisanie >/dev/null \
              && docker compose start app && echo "Восстановлено" ;;
   config)  RECONFIGURE=1 bash "$DIR/install.sh" ;;
-  *) echo "Команды: raspisanie status | logs | restart | update | stop | start | backup | restore <файл> | config" ;;
+  doctor)  bash "$DIR/deploy/doctor.sh" ;;
+  *) echo "Команды: raspisanie status | logs | restart | update | stop | start | backup | restore <файл> | config | doctor" ;;
 esac
 CLI
 chmod +x /usr/local/bin/raspisanie
@@ -194,14 +198,16 @@ echo
 if [ -n "${READY:-}" ]; then
   ok "${c_b}Готово! Приложение работает: https://${DOMAIN}${c_0}"
 else
-  echo "${c_err}Приложение запущено, но адрес https://${DOMAIN} пока не открывается.${c_0}"
-  echo "  Проверьте, что домен указывает на этот сервер и порты 80/443 открыты у хостинга."
-  echo "  Журнал: raspisanie logs     Состояние: raspisanie status"
+  echo "${c_err}Приложение запущено, но адрес https://${DOMAIN} пока не открывается. Ищу причину…${c_0}"
+  echo
+  bash "$DIR/deploy/doctor.sh" || true
 fi
 echo
 echo "Что дальше:"
 echo "  1. Откройте своего бота${BOT_NAME:+ @$BOT_NAME} в Telegram и нажмите «Старт»."
 echo "  2. Нажмите кнопку «📋 Открыть график» — запустится мастер настройки."
 echo
-echo "Управление: ${c_b}raspisanie${c_0} status | logs | restart | update | backup | restore | config"
+echo "Управление: ${c_b}raspisanie${c_0} status | logs | restart | update | backup | restore | config | doctor"
 echo "Резервные копии базы делаются каждый день в $DIR/backups"
+}
+main "$@"
