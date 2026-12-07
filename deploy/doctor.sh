@@ -64,9 +64,12 @@ if command -v iptables >/dev/null 2>&1 && iptables -S INPUT 2>/dev/null | grep -
 fi
 
 # 6. HTTPS-сертификат (по журналу Caddy)
-LOG="$(docker compose logs --tail=400 caddy 2>&1)"
+# только сообщения о выпуске сертификата, без ошибок проксирования
+LOG="$(docker compose logs --tail=400 caddy 2>&1 | grep -iE 'tls|acme|obtain|certificate')"
 if curl -fs --max-time 8 --resolve "$DOMAIN:443:127.0.0.1" "https://$DOMAIN/health" >/dev/null 2>&1; then
   good "HTTPS-сертификат получен"
+elif [ "$DOMAIN" = "localhost" ] && curl -fsk --max-time 8 "https://localhost/health" >/dev/null 2>&1; then
+  good "HTTPS работает (localhost — тестовый сертификат)"
 elif echo "$LOG" | grep -qiE 'rateLimited|too many certificates|rate limit'; then
   bad "Let's Encrypt временно не выдаёт сертификаты для этого домена (лимит)"
   fix "лучше всего — свой домен: raspisanie config и введите его; или подождите несколько часов"
