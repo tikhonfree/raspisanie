@@ -12,6 +12,7 @@ const ABSENCE_TEXT: Record<number, string> = {
 
 function ClassCard({ c }: { c: Klass }) {
   const ui = useUi();
+  const [more, setMore] = useState(false);
   const save = (patch: Partial<Klass> & Record<string, unknown>) => ui.run(() => api(`/classes/${c.id}`, "PUT", patch), "Сохранено, расписание пересчитано");
   return (
     <>
@@ -30,25 +31,32 @@ function ClassCard({ c }: { c: Klass }) {
           <Seg value={c.duties_per_absence} options={[[1, "1 раз"], [2, "2 раза"], [3, "3 раза"]]} onChange={(v) => save({ duties_per_absence: v })} />
           <div className="mt-2 px-3 py-2.5 rounded-xl bg-accent-soft text-[13px]">{ABSENCE_TEXT[c.duties_per_absence]}</div>
         </div>
-        <div className="py-3 border-b border-line">
-          <div className="font-semibold mb-2">Не больше дежурств подряд</div>
-          <Seg value={c.max_consecutive ?? 0} options={[[0, "Без огранич."], [1, "1"], [2, "2"], [3, "3"]]} onChange={(v) => save({ max_consecutive: v })} />
-        </div>
-        <div className="py-3 border-b border-line">
-          <div className="font-semibold mb-2">Максимальный долг</div>
-          <Seg value={c.max_debt ?? -1} options={[[-1, "Без огранич."], [1, "1"], [2, "2"], [4, "4"]]} onChange={(v) => save({ max_debt: v })} />
-        </div>
         <div className="flex items-center justify-between gap-3 py-3 border-b border-line">
           <div><div className="font-semibold">Автозамена</div><div className="text-hint text-xs">Ставить следующего по очереди, если кто-то не пришёл</div></div>
           <Toggle label="Автозамена" on={c.auto_substitute} onChange={(v) => save({ auto_substitute: v })} />
         </div>
-        <button className="action" onClick={() => renameClass(ui, c)}><Icon n="edit" className="text-accent" />Переименовать класс</button>
-        <button className="action text-bad" onClick={() => ui.sheet(
+        <button className="action text-accent" onClick={() => setMore(!more)}>
+          <Icon n="gear" />{more ? "Скрыть дополнительные" : "Дополнительно"}
+        </button>
+        {more && (
           <>
-            <div className="text-lg font-bold">Убрать класс {c.name}?</div>
-            <p className="text-hint my-2">Класс и его расписание пропадут из приложения. История сохранится.</p>
-            <button className="btn-danger" onClick={() => { ui.sheet(null); ui.run(() => api(`/classes/${c.id}`, "DELETE"), "Класс убран"); }}>Убрать</button>
-          </>)}><Icon n="trash" />Убрать класс</button>
+            <div className="py-3 border-b border-line">
+              <div className="font-semibold mb-2">Не больше дежурств подряд</div>
+              <Seg value={c.max_consecutive ?? 0} options={[[0, "Без огранич."], [1, "1"], [2, "2"], [3, "3"]]} onChange={(v) => save({ max_consecutive: v })} />
+            </div>
+            <div className="py-3 border-b border-line">
+              <div className="font-semibold mb-2">Максимальный долг</div>
+              <Seg value={c.max_debt ?? -1} options={[[-1, "Без огранич."], [1, "1"], [2, "2"], [4, "4"]]} onChange={(v) => save({ max_debt: v })} />
+            </div>
+            <button className="action" onClick={() => renameClass(ui, c)}><Icon n="edit" className="text-accent" />Переименовать класс</button>
+            <button className="action text-bad" onClick={() => ui.sheet(
+              <>
+                <div className="text-lg font-bold">Убрать класс {c.name}?</div>
+                <p className="text-hint my-2">Класс и его расписание пропадут из приложения. История сохранится.</p>
+                <button className="btn-danger" onClick={() => { ui.sheet(null); ui.run(() => api(`/classes/${c.id}`, "DELETE"), "Класс убран"); }}>Убрать</button>
+              </>)}><Icon n="trash" />Убрать класс</button>
+          </>
+        )}
       </div>
     </>
   );

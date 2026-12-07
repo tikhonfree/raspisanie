@@ -93,7 +93,7 @@ export function KindChip({ kind, pinned }: { kind?: string | null; pinned?: bool
   if (kind === "makeup") return <span className="chip bg-make-soft text-make">Отработка</span>;
   if (kind === "sub") return <span className="chip bg-warn-soft text-warn">Замена</span>;
   if (kind === "extra") return <span className="chip bg-warn-soft text-warn">Внеочередное</span>;
-  return <span className="chip bg-accent-soft text-accent">Очередное</span>;
+  return null; // обычное дежурство по очереди — без ярлыка, чтобы не загромождать экран
 }
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {

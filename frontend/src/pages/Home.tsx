@@ -48,9 +48,11 @@ export default function Home() {
           {hero.slots.map((s) => (
             <div key={s.id} className="flex items-center justify-between bg-white/15 rounded-xl px-3 py-2.5 mt-1.5">
               <span className="font-semibold">{s.planned_name}</span>
-              <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full">
-                {s.pinned ? "Вручную" : s.planned_kind === "makeup" ? "Отработка" : "Очередное"}
-              </span>
+              {(s.pinned || s.planned_kind === "makeup" || s.planned_kind === "extra") && (
+                <span className="text-xs bg-white/20 px-2 py-0.5 rounded-full">
+                  {s.pinned ? "Вручную" : s.planned_kind === "makeup" ? "Отработка" : "Внеочередное"}
+                </span>
+              )}
             </div>
           ))}
         </button>
