@@ -46,9 +46,21 @@ else
   good "домен указывает на этот сервер ($DNS)"
 fi
 
-# 4. Порты 80 и 443 слушаются
+# 4. Порты 80 и 443: открыты ли и не заняты ли чужой программой
 for p in 80 443; do
-  if timeout 3 bash -c "</dev/tcp/127.0.0.1/$p" 2>/dev/null; then good "порт $p открыт на сервере"; else bad "порт $p никто не слушает"; fix "raspisanie restart && docker compose up -d"; fi
+  other="$(docker ps --filter "publish=$p" --format '{{.Names}}' 2>/dev/null | grep -v '^raspisanie-' | head -1)"
+  [ -n "$other" ] && other="контейнер Docker «$other»"
+  if [ -z "$other" ] && command -v ss >/dev/null 2>&1; then
+    other="$(ss -ltnpH "sport = :$p" 2>/dev/null | grep -v docker-proxy | grep -oE 'users:\(\("[^"]+' | head -1 | sed 's/users:(("//')"
+  fi
+  if [ -n "$other" ]; then
+    bad "порт $p занят: $other"
+    fix "запустите установку ещё раз — она покажет, кто занял порт, и предложит его освободить"
+  elif timeout 3 bash -c "</dev/tcp/127.0.0.1/$p" 2>/dev/null; then
+    good "порт $p открыт на сервере"
+  else
+    bad "порт $p никто не слушает"; fix "выполните: raspisanie start"
+  fi
 done
 
 # 5. Брандмауэр на самом сервере

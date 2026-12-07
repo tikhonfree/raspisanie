@@ -153,13 +153,42 @@ fi
 if need_pkg ufw && ufw status 2>/dev/null | grep -q "Status: active"; then
   ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
 fi
-busy="$(ss -ltnp 2>/dev/null | grep -E ':(80|443)\s' | grep -v -E 'docker-proxy|caddy' || true)"
-[ -z "$busy" ] || { echo "$busy"; fail "Порты 80/443 заняты другой программой (например, nginx или apache). Остановите её и запустите скрипт снова"; }
-
-mkdir -p backups
-say "Собираю и запускаю приложение (первый раз — 3–5 минут)…"
-docker compose up -d --build --remove-orphans >/tmp/raspisanie-install.log 2>&1 || {
-  tail -30 /tmp/raspisanie-install.log; fail "Не удалось запустить. Полный журнал: /tmp/raspisanie-install.log"; }
+port_owner() {  # кто держит порт $1, кроме нашего Caddy: docker:имя | service:юнит:программа | pid:номер:программа
+  local c pid unit name
+  c="$(docker ps --filter "publish=$1" --format '{{.Names}}' 2>/dev/null | grep -v '^raspisanie-' | head -1 || true)"
+  if [ -n "$c" ]; then echo "docker:$c"; return 0; fi
+  pid="$(ss -ltnpH "sport = :$1" 2>/dev/null | grep -v docker-proxy | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2 || true)"
+  [ -n "$pid" ] || return 0
+  unit="$(ps -o unit= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+  name="$(ps -o comm= -p "$pid" 2>/dev/null | tr -d ' ' || true)"
+  if [[ "$unit" == *.service ]]; then echo "service:$unit:$name"; else echo "pid:$pid:$name"; fi
+}
+free_port() {
+  local p="$1" o kind rest desc A=""
+  o="$(port_owner "$p")"; [ -n "$o" ] || return 0
+  kind="${o%%:*}"; rest="${o#*:}"
+  case "$kind" in
+    docker)  desc="контейнер Docker «$rest»" ;;
+    service) desc="служба ${rest%%:*} (${rest#*:})" ;;
+    *)       desc="программа ${rest#*:} (PID ${rest%%:*})" ;;
+  esac
+  echo
+  echo "${c_err}Порт $p занят: $desc.${c_0}"
+  echo "  Приложению нужны порты 80 и 443 — через них выдаётся HTTPS-сертификат, без него Telegram не откроет приложение."
+  echo "  Если через $desc работает другой сайт или панель, они перестанут открываться."
+  ask "  Остановить и отключить автозапуск? (да/нет)" A "нет"
+  [ "$A" = "да" ] || fail "Освободите порт $p и запустите установку снова"
+  case "$kind" in
+    docker)  docker update --restart=no "$rest" >/dev/null 2>&1 || true; docker stop "$rest" >/dev/null ;;
+    service) systemctl disable --now "${rest%%:*}" >/dev/null 2>&1 || true ;;
+    *)       kill "${rest%%:*}" 2>/dev/null || true ;;
+  esac
+  sleep 3
+  [ -z "$(port_owner "$p")" ] || fail "Порт $p всё ещё занят. Освободите его вручную и запустите установку снова"
+  ok "Порт $p освобождён"
+}
+free_port 80
+free_port 443
 
 # Команда для управления: raspisanie status | logs | restart | update | backup | restore <файл> | config
 cat > /usr/local/bin/raspisanie <<CLI
@@ -184,6 +213,13 @@ case "\${1:-help}" in
 esac
 CLI
 chmod +x /usr/local/bin/raspisanie
+
+mkdir -p backups
+say "Собираю и запускаю приложение (первый раз — 3–5 минут)…"
+docker compose up -d --build --remove-orphans >/tmp/raspisanie-install.log 2>&1 || {
+  tail -30 /tmp/raspisanie-install.log; echo; bash "$DIR/deploy/doctor.sh" || true
+  fail "Не удалось запустить. Полный журнал: /tmp/raspisanie-install.log"; }
+
 
 say "Жду, пока приложение запустится и получит HTTPS-сертификат…"
 for i in $(seq 1 "${WAIT_TRIES:-60}"); do
